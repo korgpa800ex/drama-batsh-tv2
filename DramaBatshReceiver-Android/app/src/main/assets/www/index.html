@@ -1,0 +1,1845 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drama Batsh Receiver Pro - رسيفر القنوات والأفلام</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+    :root {
+      --accent: #2563eb;
+      --accent-hover: #3b82f6;
+      --accent-soft: rgba(37, 99, 235, 0.22);
+      --accent-border: rgba(59, 130, 246, 0.45);
+    }
+    body {
+      font-family: 'Cairo', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #070b12;
+      color: #f1f5f9;
+    }
+    .receiver-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .receiver-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .receiver-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    .receiver-scroll::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+    .channel-active {
+      background: linear-gradient(90deg, var(--accent-soft) 0%, rgba(15, 23, 42, 0.95) 100%);
+      border-right: 4px solid var(--accent-hover);
+    }
+    .accent-bg {
+      background-color: var(--accent);
+    }
+    .accent-bg:hover {
+      background-color: var(--accent-hover);
+    }
+    .accent-text {
+      color: var(--accent-hover);
+    }
+    .accent-border {
+      border-color: var(--accent-border);
+    }
+    .osd-panel {
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+    .osd-hidden {
+      opacity: 0;
+      transform: translateY(14px);
+      pointer-events: none;
+    }
+    .overlay-list-panel {
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    .overlay-list-hidden {
+      opacity: 0;
+      transform: translateX(18px);
+      pointer-events: none;
+    }
+    .pseudo-fullscreen {
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 60 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      aspect-ratio: auto !important;
+      border-radius: 0 !important;
+      border: none !important;
+    }
+    /* TV Box D-Pad Focus & Safe Area */
+    button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+      outline: 3px solid var(--accent-hover) !important;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 6px var(--accent-soft);
+    }
+    body.tv-box-mode {
+      padding: 12px 18px;
+    }
+    body.tv-box-mode main {
+      max-width: 100%;
+    }
+    body.tv-box-mode #channelList > div,
+    body.tv-box-mode #overlayChannelList > button {
+      padding-top: 0.85rem;
+      padding-bottom: 0.85rem;
+    }
+    .mini-app-player {
+      position: fixed !important;
+      bottom: 1rem !important;
+      left: 1rem !important;
+      width: 320px !important;
+      max-width: calc(100vw - 2rem) !important;
+      z-index: 55 !important;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.85) !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="fixed top-4 left-4 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Activation / Lock Screen -->
+  <section id="authScreen" class="min-h-screen flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-950/60 via-slate-950 to-slate-950">
+    <div class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl backdrop-blur">
+      <div class="flex flex-col items-center text-center mb-6">
+        <div class="w-16 h-16 rounded-2xl bg-blue-600/20 border accent-border flex items-center justify-center accent-text mb-4">
+          <i data-lucide="tv" class="w-8 h-8"></i>
+        </div>
+        <h1 class="text-3xl font-extrabold text-white tracking-tight leading-tight">Drama <span class="text-4xl font-black accent-text">Batsh</span> Receiver Pro</h1>
+        <p class="text-sm text-slate-400 mt-1">رسيفر IPTV حقيقي للقنوات العربية والأفلام</p>
+      </div>
+
+      <div id="serviceStoppedBanner" class="hidden mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-sm text-center">
+        تم إيقاف البث أو تغيير كود التفعيل من قبل الإدارة. يرجى إدخال الكود الجديد للمتابعة.
+      </div>
+
+      <form id="activationForm" class="space-y-4">
+        <div>
+          <label for="activationInput" class="block text-sm font-semibold text-slate-300 mb-2">أدخل كود التفعيل</label>
+          <input
+            id="activationInput"
+            type="password"
+            inputmode="numeric"
+            placeholder="••••••••"
+            class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white text-center text-lg tracking-widest font-bold focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30"
+            required
+          />
+          <p id="authError" class="hidden text-xs text-red-400 mt-2 text-center"></p>
+        </div>
+
+        <button
+          type="submit"
+          class="w-full py-3 px-4 rounded-xl accent-bg text-white font-bold transition flex items-center justify-center gap-2 shadow-lg"
+        >
+          <i data-lucide="unlock" class="w-5 h-5"></i>
+          <span>تفعيل وتشغيل الرسيفر</span>
+        </button>
+      </form>
+
+      <div class="mt-6 pt-5 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+        <span>برمجة: <strong class="accent-text">محمد البطش</strong></span>
+        <button
+          id="openAdminFromAuth"
+          type="button"
+          class="text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1 transition"
+        >
+          <i data-lucide="shield-check" class="w-4 h-4"></i>
+          <span>دخول الأدمن</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Receiver App -->
+  <div id="appScreen" class="hidden flex-1 flex flex-col min-h-screen">
+    <!-- Top Header -->
+    <header class="bg-slate-900/95 border-b border-slate-800 px-3 sm:px-6 py-3 sticky top-0 z-30 backdrop-blur">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-slate-800 border accent-border flex items-center justify-center accent-text shrink-0">
+            <i data-lucide="satellite-dish" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base sm:text-2xl font-extrabold text-white leading-none">Drama <span class="text-xl sm:text-3xl font-black accent-text">Batsh</span> Receiver Pro</h2>
+              <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">IPTV</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">
+              الحالة: <span id="activeCodeBadge" class="text-emerald-400 font-bold">مفعل</span>
+              <span class="mx-1.5 text-slate-600">|</span>
+              <span id="iptvSyncStatus" class="accent-text">جاري تحميل القنوات...</span>
+            </p>
+          </div>
+        </div>
+
+        <!-- Search -->
+        <div class="flex-1 min-w-[190px] max-w-sm order-3 sm:order-2 w-full sm:w-auto">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="searchInput"
+              type="search"
+              placeholder="ابحث عن قناة أو رقم أو فيلم..."
+              class="w-full pr-9 pl-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+        </div>
+
+        <!-- Header Actions -->
+        <div class="flex items-center gap-1.5 sm:gap-2 order-2 sm:order-3">
+          <button
+            id="verifyStreamsBtn"
+            type="button"
+            title="فحص وإبقاء القنوات العاملة فقط"
+            class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition"
+          >
+            <i data-lucide="activity" class="w-4 h-4"></i>
+            <span class="hidden xl:inline">فحص القنوات</span>
+          </button>
+          <button
+            id="refreshIptvBtn"
+            type="button"
+            title="تحديث قنوات IPTV الحقيقية"
+            class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-400 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition"
+          >
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+            <span class="hidden xl:inline">تحديث IPTV</span>
+          </button>
+          <button
+            id="openImportBtn"
+            type="button"
+            class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition"
+          >
+            <i data-lucide="plus-circle" class="w-4 h-4 accent-text"></i>
+            <span class="hidden lg:inline">إضافة قناة / M3U</span>
+          </button>
+          <button
+            id="openSettingsBtn"
+            type="button"
+            title="إعدادات الرسيفر"
+            class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition"
+          >
+            <i data-lucide="settings" class="w-4 h-4 text-sky-400"></i>
+            <span class="hidden sm:inline">الإعدادات</span>
+          </button>
+          <button
+            id="openAdminBtn"
+            type="button"
+            class="px-2.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition"
+          >
+            <i data-lucide="shield" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">الأدمن</span>
+          </button>
+          <button
+            id="logoutBtn"
+            type="button"
+            title="قفل الرسيفر"
+            class="p-2 rounded-xl bg-slate-800 hover:bg-red-500/20 hover:text-red-400 text-slate-400 transition"
+          >
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Category Tabs -->
+      <nav id="categoryTabs" class="max-w-7xl mx-auto mt-3 flex items-center gap-2 overflow-x-auto pb-1 receiver-scroll">
+        <!-- Populated by JS -->
+      </nav>
+    </header>
+
+    <!-- Main Receiver Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Video Player + Receiver OSD (8 cols on desktop) -->
+      <div class="lg:col-span-8 flex flex-col gap-4">
+        <div id="playerContainer" class="relative bg-black rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl aspect-video">
+          <video id="videoPlayer" class="w-full h-full object-contain bg-black" controls playsinline></video>
+
+          <!-- Numeric Channel Dial OSD (Top Right, like real receivers) -->
+          <div id="numericDialOsd" class="hidden absolute top-4 right-4 z-30 bg-slate-950/90 border-2 accent-border rounded-xl px-4 py-2 font-mono text-2xl font-extrabold accent-text tracking-widest shadow-xl">
+            CH: <span id="numericDialText">---</span>
+          </div>
+
+          <!-- Top-Left Live Signal Badge + Quick OK List & Fullscreen Icons -->
+          <div class="absolute top-3 left-3 z-20 flex items-center gap-2">
+            <div class="pointer-events-none bg-slate-950/75 backdrop-blur border border-slate-700/70 rounded-lg px-2.5 py-1 text-[11px] text-emerald-400 font-bold flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span>IPTV LIVE</span>
+            </div>
+            <button id="playerOkIcon" type="button" title="قائمة القنوات الشفافة (OK / Enter)" class="px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-800 border accent-border text-white text-xs font-bold transition flex items-center gap-1">
+              <i data-lucide="list" class="w-3.5 h-3.5 accent-text"></i>
+              <span>OK</span>
+            </button>
+            <button id="playerFullscreenIcon" type="button" title="ملء الشاشة مع القائمة الشفافة" class="px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-slate-800 border border-slate-700/80 text-white text-xs font-bold transition flex items-center gap-1">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+              <span>ملء الشاشة</span>
+            </button>
+          </div>
+
+          <!-- Transparent Receiver OK Channel List Overlay (Auto-hides after configurable seconds, default 10s; toggles off on 2nd OK press) -->
+          <div id="overlayChannelDrawer" class="overlay-list-panel overlay-list-hidden absolute top-3 bottom-14 right-3 w-[82%] max-w-[320px] sm:w-80 z-40 backdrop-blur-md border accent-border rounded-2xl flex flex-col overflow-hidden shadow-2xl" style="background-color: rgba(2, 6, 23, 0.75);">
+            <div class="px-3.5 py-2.5 border-b border-slate-800/80 flex items-center justify-between bg-slate-900/70">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-2 py-0.5 rounded accent-bg text-white text-[10px] font-extrabold">OK</span>
+                <span id="overlayListTitle" class="text-xs font-extrabold text-white truncate">قائمة القنوات</span>
+              </div>
+              <button id="closeOverlayListBtn" type="button" title="إخفاء القائمة (تأكيد)" class="text-slate-300 hover:text-white text-xs font-bold px-2 py-0.5 rounded bg-slate-800/80">
+                إخفاء
+              </button>
+            </div>
+            <div class="h-1 bg-slate-800/80 w-full shrink-0">
+              <div id="overlayListTimerBar" class="h-full accent-bg transition-all duration-100" style="width: 100%;"></div>
+            </div>
+            <div id="overlayChannelList" class="flex-1 overflow-y-auto receiver-scroll p-1.5 space-y-1">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Real Receiver Bottom Info Banner (Auto-hides after configurable seconds, default 5s) -->
+          <div id="receiverOsdBanner" class="osd-panel absolute bottom-12 right-3 left-3 z-20 pointer-events-none">
+            <div class="bg-slate-950/90 backdrop-blur-md border accent-border rounded-2xl p-3.5 sm:p-4 shadow-2xl">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3.5 min-w-0">
+                  <div class="px-3 py-1.5 rounded-xl accent-bg text-white font-mono text-xl sm:text-2xl font-extrabold shadow-inner shrink-0" id="osdNumber">001</div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <h3 id="osdTitle" class="text-base sm:text-lg font-extrabold text-white truncate">الجزيرة الإخبارية</h3>
+                      <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">HD</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs text-slate-300 mt-0.5">
+                      <span id="osdCategory" class="accent-text font-semibold">الجزيرة</span>
+                      <span>•</span>
+                      <span id="osdSourceType" class="text-amber-300">بث IPTV مباشر</span>
+                      <span>•</span>
+                      <span id="osdClock" class="font-mono text-slate-400">12:00</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Receiver Signal Bars (S & Q) -->
+                <div class="hidden sm:flex items-center gap-4 text-[11px] font-mono">
+                  <div>
+                    <div class="flex justify-between text-slate-400 mb-0.5"><span>S</span><span class="text-emerald-400">94%</span></div>
+                    <div class="w-16 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-400 w-[94%]"></div></div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-slate-400 mb-0.5"><span>Q</span><span class="accent-text">90%</span></div>
+                    <div class="w-16 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full accent-bg w-[90%]"></div></div>
+                  </div>
+                </div>
+              </div>
+              <!-- OSD Auto-hide progress bar -->
+              <div class="mt-2.5 h-1 bg-slate-800/80 rounded-full overflow-hidden">
+                <div id="osdTimerBar" class="h-full accent-bg transition-all duration-100" style="width: 100%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Player Error Overlay -->
+          <div id="playerErrorOverlay" class="hidden absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center p-6 text-center z-20">
+            <i data-lucide="wifi-off" class="w-10 h-10 text-amber-400 mb-3"></i>
+            <p class="text-white font-bold text-base mb-1">تعذر تشغيل هذه القناة حالياً</p>
+            <p class="text-slate-400 text-xs max-w-md mb-4">يمكنك الضغط على "فحص القنوات" بالأعلى لإبقاء القنوات العاملة فقط أو الانتقال للقناة التالية.</p>
+            <div class="flex items-center gap-2">
+              <button id="retryStreamBtn" type="button" class="px-4 py-2 rounded-xl accent-bg text-white text-sm font-bold transition">
+                إعادة المحاولة
+              </button>
+              <button id="nextOnErrBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold transition">
+                القناة التالية
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Receiver Remote Control Bar -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="prevChannelBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="skip-forward" class="w-4 h-4"></i>
+              <span>السابقة</span>
+            </button>
+            <button id="okListBtn" type="button" title="إظهار/إخفاء القائمة الشفافة (Enter)" class="px-3.5 py-2 rounded-xl accent-bg text-white text-xs sm:text-sm font-extrabold flex items-center gap-1.5 transition shadow">
+              <i data-lucide="list-filter" class="w-4 h-4"></i>
+              <span>تأكيد (OK)</span>
+            </button>
+            <button id="nextChannelBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <span>التالية</span>
+              <i data-lucide="skip-back" class="w-4 h-4"></i>
+            </button>
+            <button id="showInfoBtn" type="button" title="إظهار معلومات القناة (I)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border accent-border accent-text text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="info" class="w-4 h-4"></i>
+              <span>معلومات (i)</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="toggleCurrentFavBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i id="currentFavIcon" data-lucide="star" class="w-4 h-4 text-slate-400"></i>
+              <span id="currentFavLabel">إضافة للمفضلة</span>
+            </button>
+            <button id="editStreamBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="link" class="w-4 h-4 accent-text"></i>
+              <span>تعديل رابط البث</span>
+            </button>
+            <button id="toggleRemotePadBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="grid-3x3" class="w-4 h-4 text-emerald-400"></i>
+              <span class="hidden sm:inline">ريموت الأرقام</span>
+            </button>
+            <button id="fullscreenBtn" type="button" title="ملء الشاشة" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="maximize" class="w-4 h-4"></i>
+              <span class="hidden sm:inline">ملء الشاشة</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Collapsible Receiver Numeric Remote Pad -->
+        <div id="remotePadDrawer" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-bold text-slate-300">لوحة أرقام الريموت (اكتب رقم القناة للانتقال المباشر)</span>
+            <span id="remotePadPreview" class="font-mono text-sm font-bold accent-text">---</span>
+          </div>
+          <div class="grid grid-cols-5 sm:grid-cols-10 gap-2" id="remoteDigitsGrid">
+            <!-- Digits 1..9, 0 populated by JS -->
+          </div>
+        </div>
+
+        <!-- Info Banner -->
+        <div class="bg-slate-900/60 border border-slate-800/80 rounded-xl px-4 py-2.5 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+          <span>اختصارات الريموت: <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">Enter</kbd> للقائمة الشفافة، الأسهم (▲ ▼) للتنقل، <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">I</kbd> للمعلومات، <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">F</kbd> للمفضلة.</span>
+          <span class="text-slate-500">المعلومات: <strong id="osdDurationSummary" class="accent-text">5 ثواني</strong> | القائمة الشفافة: <strong id="overlayDurationSummary" class="accent-text">10 ثواني</strong></span>
+        </div>
+      </div>
+
+      <!-- Receiver Channel List Sidebar (4 cols on desktop) -->
+      <aside class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl flex flex-col h-[380px] sm:h-[480px] lg:h-[640px] overflow-hidden">
+        <div class="p-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-900/95">
+          <div class="flex items-center gap-2">
+            <i data-lucide="list-video" class="w-4 h-4 accent-text"></i>
+            <h3 id="listHeading" class="font-bold text-sm text-white">قائمة القنوات</h3>
+          </div>
+          <span id="channelCountBadge" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-xs font-bold text-slate-300">0</span>
+        </div>
+
+        <!-- Movies & Series Sub-Filters (Visible when Movies & Series tab is active) -->
+        <div id="moviesSubFilters" class="hidden p-2 border-b border-slate-800 bg-slate-950/60 flex items-center gap-1.5 overflow-x-auto receiver-scroll">
+          <!-- Populated by JS -->
+        </div>
+
+        <div id="channelList" class="flex-1 overflow-y-auto receiver-scroll divide-y divide-slate-800/60 p-1.5 space-y-1">
+          <!-- Populated by JS -->
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto receiver-scroll">
+      <div class="flex items-center justify-between mb-5">
+        <div class="flex items-center gap-2 text-sky-400">
+          <i data-lucide="settings" class="w-5 h-5"></i>
+          <h3 class="text-lg font-extrabold text-white">إعدادات الرسيفر</h3>
+        </div>
+        <button id="closeSettingsModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="settingsForm" class="space-y-5">
+        <div>
+          <label for="osdDurationSelect" class="block text-sm font-bold text-slate-200 mb-2">مدة ظهور شريط معلومات القناة</label>
+          <select id="osdDurationSelect" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500">
+            <option value="3">3 ثواني</option>
+            <option value="5">5 ثواني (الافتراضي)</option>
+            <option value="8">8 ثواني</option>
+            <option value="10">10 ثواني</option>
+            <option value="15">15 ثانية</option>
+            <option value="0">دائم (لا يختفي تلقائياً)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="overlayDurationSelect" class="block text-sm font-bold text-slate-200 mb-2">مدة ظهور قائمة القنوات الشفافة (OK)</label>
+          <select id="overlayDurationSelect" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500">
+            <option value="5">5 ثواني</option>
+            <option value="10">10 ثواني (الافتراضي)</option>
+            <option value="15">15 ثانية</option>
+            <option value="20">20 ثانية</option>
+            <option value="0">دائم (تختفي بالضغط على تأكيد فقط)</option>
+          </select>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label for="overlayOpacityRange" class="text-sm font-bold text-slate-200">شفافية خلفية القائمة فوق الصورة</label>
+            <span id="overlayOpacityValue" class="text-xs font-mono font-bold accent-text">75%</span>
+          </div>
+          <input id="overlayOpacityRange" type="range" min="15" max="95" step="5" value="75" class="w-full accent-blue-600 cursor-pointer" />
+          <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+            <span>شفافة جداً (15%)</span>
+            <span>داكنة (95%)</span>
+          </div>
+        </div>
+
+        <div>
+          <span class="block text-sm font-bold text-slate-200 mb-2">لون التطبيق</span>
+          <div id="themeColorSwatches" class="grid grid-cols-5 gap-2">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <div>
+          <label for="displayModeSelect" class="block text-sm font-bold text-slate-200 mb-2">وضع العرض (الجهاز)</label>
+          <select id="displayModeSelect" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500">
+            <option value="auto">تلقائي (متجاوب لجميع الشاشات)</option>
+            <option value="mobile">وضع الهاتف (لمس مريح)</option>
+            <option value="tv">وضع التيفي بوكس (TV Box / ريموت)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="fontSizeSelect" class="block text-sm font-bold text-slate-200 mb-2">حجم الخط</label>
+          <select id="fontSizeSelect" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500">
+            <option value="14">صغير (14px)</option>
+            <option value="16">متوسط - افتراضي (16px)</option>
+            <option value="18">كبير (18px)</option>
+            <option value="20">كبير جداً (20px)</option>
+          </select>
+        </div>
+
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
+          <span class="text-sm font-semibold text-slate-200">جلب وفحص قنوات IPTV العاملة تلقائياً</span>
+          <input id="autoFetchIptvCheckbox" type="checkbox" class="w-4 h-4 accent-blue-600" />
+        </label>
+
+        <button type="submit" class="w-full py-2.5 rounded-xl accent-bg text-white text-sm font-bold transition">
+          حفظ الإعدادات
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Modal (PIN 4248) -->
+  <div id="adminModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2 text-amber-400">
+          <i data-lucide="shield-alert" class="w-5 h-5"></i>
+          <h3 class="text-lg font-extrabold text-white">لوحة تحكم الأدمن</h3>
+        </div>
+        <button id="closeAdminModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Admin PIN Verification -->
+      <form id="adminPinForm" class="space-y-4">
+        <p class="text-xs text-slate-400">أدخل الرقم السري الخاص بالأدمن للتحكم في أكواد التفعيل وإيقاف البث.</p>
+        <div>
+          <label for="adminPinInput" class="block text-sm font-semibold text-slate-300 mb-1.5">رقم الأدمن</label>
+          <input
+            id="adminPinInput"
+            type="password"
+            inputmode="numeric"
+            placeholder="••••••••"
+            class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-center font-mono text-lg tracking-widest focus:outline-none focus:border-amber-500"
+            required
+          />
+          <p id="adminPinError" class="hidden text-xs text-red-400 mt-1.5 text-center"></p>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition">
+          دخول للوحة التحكم
+        </button>
+      </form>
+
+      <!-- Admin Controls (shown after PIN 4248) -->
+      <div id="adminControls" class="hidden space-y-5">
+        <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+          <div>
+            <div class="text-xs text-slate-400">كود التفعيل الحالي</div>
+            <div id="adminCurrentCode" class="text-xl font-extrabold font-mono accent-text mt-0.5">4641331</div>
+          </div>
+          <span id="adminServiceStatus" class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400">البث يعمل</span>
+        </div>
+
+        <form id="changeCodeForm" class="space-y-3">
+          <label for="newCodeInput" class="block text-sm font-semibold text-slate-300">تغيير كود التفعيل (يتوقف عند الجميع فوراً)</label>
+          <div class="flex gap-2">
+            <input
+              id="newCodeInput"
+              type="text"
+              placeholder="الكود الجديد..."
+              class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono focus:outline-none focus:border-blue-500"
+              required
+            />
+            <button type="submit" class="px-4 py-2.5 rounded-xl accent-bg text-white text-sm font-bold whitespace-nowrap transition">
+              تغيير وإيقاف
+            </button>
+          </div>
+        </form>
+
+        <form id="changeAdminPinForm" class="space-y-3 pt-3 border-t border-slate-800">
+          <label for="newAdminPinInput" class="block text-sm font-semibold text-slate-300">تغيير باسورد لوحة الأدمن</label>
+          <div class="flex gap-2">
+            <input
+              id="newAdminPinInput"
+              type="password"
+              inputmode="numeric"
+              placeholder="الباسورد الجديد..."
+              class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono focus:outline-none focus:border-amber-500"
+              required
+            />
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold whitespace-nowrap transition">
+              تغيير الباسورد
+            </button>
+          </div>
+        </form>
+
+        <div class="pt-3 border-t border-slate-800 flex flex-col gap-2.5">
+          <button id="toggleMasterStopBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-red-300 text-sm font-bold transition flex items-center justify-center gap-2">
+            <i data-lucide="power-off" class="w-4 h-4"></i>
+            <span id="masterStopText">إيقاف البث عن الجميع مؤقتاً</span>
+          </button>
+          <button id="resetDefaultCodeBtn" type="button" class="w-full py-2 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">
+            إرجاع الكود الافتراضي (4641331)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Channel / Import M3U Modal -->
+  <div id="importModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto receiver-scroll">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-extrabold text-white">إضافة قناة أو فيلم/مسلسل أو قائمة M3U</h3>
+        <button id="closeImportModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="addChannelForm" class="space-y-3 mb-6 pb-5 border-b border-slate-800">
+        <div class="text-sm font-bold accent-text">إضافة قناة أو فيلم/مسلسل يدوياً</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input id="newChName" type="text" placeholder="اسم القناة أو الفيلم أو المسلسل" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500" required />
+          <select id="newChCategory" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500">
+            <option value="aljazeera">الجزيرة</option>
+            <option value="jordan">الأردن</option>
+            <option value="syria">سوريا</option>
+            <option value="egypt">مصر</option>
+            <option value="arab">الدول العربية</option>
+            <option value="nilesat">نايل سات</option>
+            <option value="sports">القنوات الرياضية</option>
+            <option value="bein">بي إن سبورت</option>
+            <option value="movies">أفلام ومسلسلات</option>
+          </select>
+        </div>
+        <input id="newChUrl" type="url" placeholder="رابط البث المباشر (https://.../stream.m3u8 أو .mp4)" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white font-mono focus:outline-none focus:border-blue-500" required />
+        <button type="submit" class="w-full py-2.5 rounded-xl accent-bg text-white text-sm font-bold transition">إضافة للقائمة</button>
+      </form>
+
+      <form id="importM3uForm" class="space-y-3">
+        <div class="text-sm font-bold text-emerald-400">استيراد نص M3U</div>
+        <textarea id="m3uTextInput" rows="4" placeholder="#EXTM3U&#10;#EXTINF:-1,Channel Name&#10;https://example.com/live.m3u8" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"></textarea>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition">استيراد القنوات</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Stream URL Modal -->
+  <div id="editStreamModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-extrabold text-white">تعديل رابط البث: <span id="editChTitle" class="accent-text"></span></h3>
+        <button id="closeEditModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="editStreamForm" class="space-y-4">
+        <input id="editStreamUrlInput" type="url" placeholder="https://.../playlist.m3u8" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white font-mono focus:outline-none focus:border-blue-500" required />
+        <button type="submit" class="w-full py-2.5 rounded-xl accent-bg text-white text-sm font-bold transition">حفظ وتشغيل الرابط</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_ADMIN_PIN = '4248';
+    const DEFAULT_CODE = '4641331';
+
+    const AJ_ARABIC_HLS = 'https://live-hls-web-aja.getaj.net/AJA/index.m3u8';
+    const AJ_ENGLISH_HLS = 'https://live-hls-web-aje.getaj.net/AJE/index.m3u8';
+    const AJ_MUBASHER_HLS = 'https://live-hls-web-ajm.getaj.net/AJM/index.m3u8';
+    const AJ_DOC_HLS = 'https://live-hls-web-ajd.getaj.net/AJD/index.m3u8';
+
+    const THEME_PRESETS = {
+      blue: { label: 'أزرق رسيفر', accent: '#2563eb', hover: '#3b82f6', soft: 'rgba(37, 99, 235, 0.25)', border: 'rgba(59, 130, 246, 0.5)' },
+      emerald: { label: 'أخضر زمردي', accent: '#059669', hover: '#10b981', soft: 'rgba(5, 150, 105, 0.25)', border: 'rgba(16, 185, 129, 0.5)' },
+      purple: { label: 'بنفسجي ملكي', accent: '#7c3aed', hover: '#8b5cf6', soft: 'rgba(124, 58, 237, 0.25)', border: 'rgba(139, 92, 246, 0.5)' },
+      amber: { label: 'ذهبي كهرماني', accent: '#d97706', hover: '#f59e0b', soft: 'rgba(217, 119, 6, 0.25)', border: 'rgba(245, 158, 11, 0.5)' },
+      red: { label: 'أحمر سينمائي', accent: '#dc2626', hover: '#ef4444', soft: 'rgba(220, 38, 38, 0.25)', border: 'rgba(239, 68, 68, 0.5)' }
+    };
+
+    const CATEGORY_ORDER = {
+      aljazeera: 1,
+      jordan: 2,
+      syria: 3,
+      egypt: 4,
+      arab: 5,
+      nilesat: 6,
+      sports: 7,
+      bein: 8,
+      movies: 9
+    };
+
+    const IPTV_SOURCES = [
+      { category: 'jordan', catLabel: 'الأردن', url: 'https://iptv-org.github.io/iptv/countries/jo.m3u' },
+      { category: 'syria', catLabel: 'سوريا', url: 'https://iptv-org.github.io/iptv/countries/sy.m3u' },
+      { category: 'egypt', catLabel: 'مصر', url: 'https://iptv-org.github.io/iptv/countries/eg.m3u' },
+      { category: 'arab', catLabel: 'الدول العربية', url: 'https://iptv-org.github.io/iptv/countries/ae.m3u' },
+      { category: 'arab', catLabel: 'الدول العربية', url: 'https://iptv-org.github.io/iptv/countries/sa.m3u' },
+      { category: 'nilesat', catLabel: 'نايل سات', url: 'https://iptv-org.github.io/iptv/languages/ara.m3u' },
+      { category: 'sports', catLabel: 'القنوات الرياضية', url: 'https://iptv-org.github.io/iptv/categories/sports.m3u' },
+      { category: 'movies', catLabel: 'أفلام ومسلسلات', subCat: 'foreign', url: 'https://iptv-org.github.io/iptv/categories/movies.m3u' },
+      { category: 'movies', catLabel: 'أفلام ومسلسلات', subCat: 'comedy', url: 'https://iptv-org.github.io/iptv/categories/comedy.m3u' },
+      { category: 'movies', catLabel: 'أفلام ومسلسلات', subCat: 'classic', url: 'https://iptv-org.github.io/iptv/categories/classic.m3u' }
+    ];
+
+    const CATEGORIES = [
+      { id: 'all', label: 'الكل', icon: '📺' },
+      { id: 'favorites', label: 'المفضلة', icon: '⭐' },
+      { id: 'aljazeera', label: 'الجزيرة', icon: '📡' },
+      { id: 'jordan', label: 'الأردن', icon: '🇯🇴' },
+      { id: 'syria', label: 'سوريا', icon: '🇸🇾' },
+      { id: 'egypt', label: 'مصر', icon: '🇪🇬' },
+      { id: 'arab', label: 'الدول العربية', icon: '🌍' },
+      { id: 'nilesat', label: 'نايل سات', icon: '🛰️' },
+      { id: 'sports', label: 'القنوات الرياضية', icon: '⚽' },
+      { id: 'bein', label: 'بي إن سبورت', icon: '🏆' },
+      { id: 'movies', label: 'أفلام ومسلسلات', icon: '🎬' }
+    ];
+
+    const MOVIES_SUBFILTERS = [
+      { id: 'all', label: 'الكل' },
+      { id: 'arabic', label: 'عربية ومصرية' },
+      { id: 'comedy', label: 'سورية وكوميديا' },
+      { id: 'foreign', label: 'تركية وهندية وأجنبية' },
+      { id: 'classic', label: 'مسرحيات وكلاسيك' }
+    ];
+
+    const INITIAL_CHANNELS = [
+      { id: 'aj-1', number: '001', name: 'الجزيرة الإخبارية', category: 'aljazeera', catLabel: 'الجزيرة', url: AJ_ARABIC_HLS, isLive: true, verified: true },
+      { id: 'aj-2', number: '002', name: 'الجزيرة مباشر', category: 'aljazeera', catLabel: 'الجزيرة', url: AJ_MUBASHER_HLS, isLive: true, verified: true },
+      { id: 'aj-3', number: '003', name: 'الجزيرة الوثائقية', category: 'aljazeera', catLabel: 'الجزيرة', url: AJ_DOC_HLS, isLive: true, verified: true },
+      { id: 'aj-4', number: '004', name: 'الجزيرة الإنجليزية', category: 'aljazeera', catLabel: 'الجزيرة', url: AJ_ENGLISH_HLS, isLive: true, verified: true }
+    ];
+
+    function safeGetStorage(key, fallback) {
+      try {
+        const val = localStorage.getItem(key);
+        return val !== null ? JSON.parse(val) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function safeSetStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {}
+    }
+
+    // App State
+    let state = {
+      activeCode: safeGetStorage('dr_active_code', DEFAULT_CODE),
+      adminPin: safeGetStorage('dr_admin_pin', DEFAULT_ADMIN_PIN),
+      userSessionCode: safeGetStorage('dr_session_code', ''),
+      serviceStopped: safeGetStorage('dr_service_stopped', false),
+      channels: safeGetStorage('dr_channels_v4', INITIAL_CHANNELS),
+      favorites: safeGetStorage('dr_favorites', ['aj-1']),
+      osdDuration: safeGetStorage('dr_osd_duration', 5),
+      overlayDuration: safeGetStorage('dr_overlay_duration', 10),
+      overlayOpacity: safeGetStorage('dr_overlay_opacity', 75),
+      autoFetchIptv: safeGetStorage('dr_auto_fetch_iptv', true),
+      themeColor: safeGetStorage('dr_theme_color', 'blue'),
+      fontSize: safeGetStorage('dr_font_size', 16),
+      displayMode: safeGetStorage('dr_display_mode', 'auto'),
+      selectedCategory: 'all',
+      selectedMovieSub: 'all',
+      searchQuery: '',
+      currentChannelId: 'aj-1',
+      overlayListOpen: false,
+      adminUnlocked: false
+    };
+
+    let hlsInstance = null;
+    let osdTimeoutId = null;
+    let osdIntervalId = null;
+    let overlayTimeoutId = null;
+    let overlayIntervalId = null;
+    let dialBuffer = '';
+    let dialTimeoutId = null;
+    let videoClickTimer = null;
+    let lastTouchTapTime = 0;
+    let pendingThemeColor = state.themeColor;
+
+    // DOM Elements
+    const authScreen = document.getElementById('authScreen');
+    const appScreen = document.getElementById('appScreen');
+    const serviceStoppedBanner = document.getElementById('serviceStoppedBanner');
+    const activationForm = document.getElementById('activationForm');
+    const activationInput = document.getElementById('activationInput');
+    const authError = document.getElementById('authError');
+    const activeCodeBadge = document.getElementById('activeCodeBadge');
+    const iptvSyncStatus = document.getElementById('iptvSyncStatus');
+    const categoryTabs = document.getElementById('categoryTabs');
+    const channelList = document.getElementById('channelList');
+    const overlayChannelDrawer = document.getElementById('overlayChannelDrawer');
+    const overlayChannelList = document.getElementById('overlayChannelList');
+    const overlayListTimerBar = document.getElementById('overlayListTimerBar');
+    const channelCountBadge = document.getElementById('channelCountBadge');
+    const listHeading = document.getElementById('listHeading');
+    const moviesSubFilters = document.getElementById('moviesSubFilters');
+    const searchInput = document.getElementById('searchInput');
+    const videoPlayer = document.getElementById('videoPlayer');
+    const playerContainer = document.getElementById('playerContainer');
+    const playerErrorOverlay = document.getElementById('playerErrorOverlay');
+    const receiverOsdBanner = document.getElementById('receiverOsdBanner');
+    const osdTimerBar = document.getElementById('osdTimerBar');
+    const osdDurationSummary = document.getElementById('osdDurationSummary');
+    const overlayDurationSummary = document.getElementById('overlayDurationSummary');
+
+    function applyAppearanceSettings() {
+      const preset = THEME_PRESETS[state.themeColor] || THEME_PRESETS.blue;
+      const root = document.documentElement;
+      root.style.setProperty('--accent', preset.accent);
+      root.style.setProperty('--accent-hover', preset.hover);
+      root.style.setProperty('--accent-soft', preset.soft);
+      root.style.setProperty('--accent-border', preset.border);
+      const effectiveFont = state.displayMode === 'tv' ? Math.max(state.fontSize, 18) : state.fontSize;
+      root.style.fontSize = `${effectiveFont}px`;
+      document.body.classList.toggle('tv-box-mode', state.displayMode === 'tv');
+      if (overlayChannelDrawer) {
+        overlayChannelDrawer.style.backgroundColor = `rgba(2, 6, 23, ${state.overlayOpacity / 100})`;
+      }
+    }
+
+    function sortAndRenumberChannels(list) {
+      const seenUrls = new Set();
+      const unique = [];
+      list.forEach(ch => {
+        if (ch && ch.url && !seenUrls.has(ch.url)) {
+          seenUrls.add(ch.url);
+          unique.push(ch);
+        }
+      });
+      const ajOrder = { 'aj-1': 1, 'aj-2': 2, 'aj-3': 3, 'aj-4': 4 };
+      unique.sort((a, b) => {
+        const orderA = CATEGORY_ORDER[a.category] || 99;
+        const orderB = CATEGORY_ORDER[b.category] || 99;
+        if (orderA !== orderB) return orderA - orderB;
+        if (ajOrder[a.id] && ajOrder[b.id]) return ajOrder[a.id] - ajOrder[b.id];
+        if (ajOrder[a.id]) return -1;
+        if (ajOrder[b.id]) return 1;
+        return (a.name || '').localeCompare(b.name || '', 'ar');
+      });
+      unique.forEach((ch, idx) => {
+        ch.number = String(idx + 1).padStart(3, '0');
+      });
+      return unique;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-600/95 border-emerald-400 text-white',
+        error: 'bg-red-600/95 border-red-400 text-white',
+        info: 'bg-slate-800/95 accent-border text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold shadow-xl backdrop-blur transition-all ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function updateOsdSummaryText() {
+      osdDurationSummary.textContent = state.osdDuration === 0 ? 'دائم' : `${state.osdDuration} ثواني`;
+      overlayDurationSummary.textContent = state.overlayDuration === 0 ? 'دائم' : `${state.overlayDuration} ثواني`;
+    }
+
+    function showChannelOsd() {
+      if (osdTimeoutId) clearTimeout(osdTimeoutId);
+      if (osdIntervalId) clearInterval(osdIntervalId);
+
+      const now = new Date();
+      document.getElementById('osdClock').textContent = now.toLocaleTimeString('ar-JO', { hour: '2-digit', minute: '2-digit' });
+
+      receiverOsdBanner.classList.remove('osd-hidden');
+      osdTimerBar.style.width = '100%';
+
+      if (state.osdDuration > 0) {
+        const totalMs = state.osdDuration * 1000;
+        const start = Date.now();
+        osdIntervalId = setInterval(() => {
+          const elapsed = Date.now() - start;
+          const pct = Math.max(0, 100 - (elapsed / totalMs) * 100);
+          osdTimerBar.style.width = pct + '%';
+          if (pct <= 0) clearInterval(osdIntervalId);
+        }, 100);
+
+        osdTimeoutId = setTimeout(() => {
+          receiverOsdBanner.classList.add('osd-hidden');
+        }, totalMs);
+      }
+    }
+
+    function hideOverlayChannelList() {
+      state.overlayListOpen = false;
+      if (overlayTimeoutId) clearTimeout(overlayTimeoutId);
+      if (overlayIntervalId) clearInterval(overlayIntervalId);
+      overlayChannelDrawer.classList.add('overlay-list-hidden');
+    }
+
+    function showOverlayChannelList() {
+      state.overlayListOpen = true;
+      renderOverlayChannelList();
+      overlayChannelDrawer.classList.remove('overlay-list-hidden');
+      resetOverlayAutoHideTimer();
+    }
+
+    function resetOverlayAutoHideTimer() {
+      if (overlayTimeoutId) clearTimeout(overlayTimeoutId);
+      if (overlayIntervalId) clearInterval(overlayIntervalId);
+      overlayListTimerBar.style.width = '100%';
+
+      if (state.overlayDuration > 0 && state.overlayListOpen) {
+        const totalMs = state.overlayDuration * 1000;
+        const start = Date.now();
+        overlayIntervalId = setInterval(() => {
+          const elapsed = Date.now() - start;
+          const pct = Math.max(0, 100 - (elapsed / totalMs) * 100);
+          overlayListTimerBar.style.width = pct + '%';
+          if (pct <= 0) clearInterval(overlayIntervalId);
+        }, 100);
+
+        overlayTimeoutId = setTimeout(() => {
+          hideOverlayChannelList();
+        }, totalMs);
+      }
+    }
+
+    function toggleOverlayChannelList() {
+      if (state.overlayListOpen) {
+        hideOverlayChannelList();
+      } else {
+        showOverlayChannelList();
+      }
+    }
+
+    async function checkStreamReachable(url, timeoutMs = 2800) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { method: 'GET', signal: controller.signal });
+        clearTimeout(timer);
+        return res.ok;
+      } catch (e) {
+        clearTimeout(timer);
+        return false;
+      }
+    }
+
+    async function verifyAllStreams(manual = true) {
+      iptvSyncStatus.textContent = 'جاري فحص القنوات العاملة...';
+      const checks = await Promise.all(
+        state.channels.map(async (ch) => {
+          if (ch.isCustom) return { ch, ok: true };
+          const ok = await checkStreamReachable(ch.url, 3000);
+          return { ch, ok };
+        })
+      );
+      const working = checks.filter(item => item.ok).map(item => {
+        item.ch.verified = true;
+        return item.ch;
+      });
+      if (working.length > 0) {
+        state.channels = sortAndRenumberChannels(working);
+        safeSetStorage('dr_channels_v4', state.channels);
+        renderChannelList();
+        renderOverlayChannelList();
+        iptvSyncStatus.textContent = `${state.channels.length} قناة تعمل 100%`;
+        if (manual) showToast(`تم التحقق: ${state.channels.length} قناة عاملة جاهزة`, 'success');
+      } else {
+        iptvSyncStatus.textContent = `${state.channels.length} قناة جاهزة`;
+        if (manual) showToast('تعذر الفحص التلقائي للشبكة، تم الإبقاء على القنوات الحالية', 'info');
+      }
+    }
+
+    function parseM3uContent(rawText, category, catLabel, subCat = 'all', limit = 16) {
+      const lines = rawText.split(/\r?\n/);
+      const parsed = [];
+      let pendingName = '';
+      for (const line of lines) {
+        if (parsed.length >= limit) break;
+        const trimmed = line.trim();
+        if (trimmed.startsWith('#EXTINF:')) {
+          const commaIdx = trimmed.indexOf(',');
+          pendingName = commaIdx !== -1 ? trimmed.slice(commaIdx + 1).trim() : 'قناة IPTV';
+        } else if (trimmed.startsWith('https://')) {
+          parsed.push({
+            id: `iptv-${category}-${parsed.length}-${Date.now()}`,
+            name: pendingName || `قناة ${catLabel}`,
+            category,
+            catLabel,
+            subCat,
+            url: trimmed,
+            isLive: true,
+            verified: false
+          });
+          pendingName = '';
+        }
+      }
+      return parsed;
+    }
+
+    async function fetchRealIptvChannels(manual = false) {
+      iptvSyncStatus.textContent = 'جاري جلب وفحص قنوات IPTV...';
+      try {
+        const results = await Promise.allSettled(
+          IPTV_SOURCES.map(async (src) => {
+            const res = await fetch(src.url);
+            if (!res.ok) throw new Error('Failed');
+            const text = await res.text();
+            const limit = src.category === 'nilesat' ? 20 : 12;
+            return parseM3uContent(text, src.category, src.catLabel, src.subCat || 'all', limit);
+          })
+        );
+
+        const customChannels = state.channels.filter(c => c.isCustom);
+        let candidates = [...INITIAL_CHANNELS];
+        results.forEach(r => {
+          if (r.status === 'fulfilled' && r.value.length > 0) {
+            candidates = candidates.concat(r.value);
+          }
+        });
+        candidates = candidates.concat(customChannels);
+
+        // Verify fetched streams so broken/unreachable URLs are filtered out
+        const verifiedList = [];
+        const batchChecks = await Promise.all(
+          candidates.map(async (ch) => {
+            if (ch.verified || ch.isCustom) return { ch, ok: true };
+            const ok = await checkStreamReachable(ch.url, 2600);
+            return { ch, ok };
+          })
+        );
+        batchChecks.forEach(({ ch, ok }) => {
+          if (ok) {
+            ch.verified = true;
+            verifiedList.push(ch);
+          }
+        });
+
+        state.channels = sortAndRenumberChannels(verifiedList.length > 0 ? verifiedList : INITIAL_CHANNELS);
+        safeSetStorage('dr_channels_v4', state.channels);
+        iptvSyncStatus.textContent = `${state.channels.length} قناة تعمل بدقة`;
+        renderChannelList();
+        renderOverlayChannelList();
+        if (manual) showToast(`تم تحميل وفحص ${state.channels.length} قناة عاملة`, 'success');
+      } catch (err) {
+        state.channels = sortAndRenumberChannels(state.channels);
+        iptvSyncStatus.textContent = `${state.channels.length} قناة جاهزة`;
+        if (manual) showToast('تعذر جلب القوائم الخارجية، يتم استخدام القنوات المحفوظة', 'info');
+      }
+    }
+
+    function toggleMinimizeApp() {
+      const isNativeFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (isNativeFs) {
+        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        playerContainer.classList.remove('pseudo-fullscreen');
+        showToast('تم تصغير الشاشة', 'info');
+        return;
+      }
+      playerContainer.classList.remove('mini-app-player');
+      if (playerContainer.classList.contains('pseudo-fullscreen')) {
+        playerContainer.classList.remove('pseudo-fullscreen');
+        showToast('تم تصغير الشاشة', 'info');
+        return;
+      }
+      const isMini = playerContainer.classList.toggle('mini-app-player');
+      showToast(isMini ? 'تم تصغير التطبيق (انقر مرتين للاستعادة)' : 'تمت استعادة حجم التطبيق', 'info');
+    }
+
+    function toggleFullscreen() {
+      const isNativeFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (isNativeFs) {
+        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        playerContainer.classList.remove('pseudo-fullscreen');
+        return;
+      }
+      if (playerContainer.classList.contains('pseudo-fullscreen')) {
+        playerContainer.classList.remove('pseudo-fullscreen');
+        return;
+      }
+      if (playerContainer.requestFullscreen) {
+        playerContainer.requestFullscreen().catch(() => {
+          playerContainer.classList.add('pseudo-fullscreen');
+        });
+      } else if (playerContainer.webkitRequestFullscreen) {
+        try {
+          playerContainer.webkitRequestFullscreen();
+        } catch (e) {
+          playerContainer.classList.add('pseudo-fullscreen');
+        }
+      } else {
+        playerContainer.classList.add('pseudo-fullscreen');
+      }
+    }
+
+    function isAuthorized() {
+      return !state.serviceStopped && state.userSessionCode === state.activeCode;
+    }
+
+    function syncScreenVisibility() {
+      applyAppearanceSettings();
+      if (isAuthorized()) {
+        authScreen.classList.add('hidden');
+        appScreen.classList.remove('hidden');
+        activeCodeBadge.textContent = 'مفعل';
+        state.channels = sortAndRenumberChannels(state.channels);
+        updateOsdSummaryText();
+        renderCategories();
+        renderChannelList();
+        renderOverlayChannelList();
+        renderRemotePad();
+        if (state.autoFetchIptv && state.channels.length <= INITIAL_CHANNELS.length) {
+          fetchRealIptvChannels(false);
+        } else {
+          iptvSyncStatus.textContent = `${state.channels.length} قناة IPTV مرتبة`;
+        }
+        const current = state.channels.find(c => c.id === state.currentChannelId) || state.channels[0];
+        if (current) playChannel(current, false, false);
+      } else {
+        stopPlayback();
+        appScreen.classList.add('hidden');
+        authScreen.classList.remove('hidden');
+        if (state.serviceStopped || (state.userSessionCode && state.userSessionCode !== state.activeCode)) {
+          serviceStoppedBanner.classList.remove('hidden');
+        } else {
+          serviceStoppedBanner.classList.add('hidden');
+        }
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function stopPlayback() {
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+      videoPlayer.pause();
+      videoPlayer.removeAttribute('src');
+      videoPlayer.load();
+    }
+
+    function playChannel(channel, showNotice = true, openOverlay = false) {
+      if (!channel) return;
+      state.currentChannelId = channel.id;
+      playerErrorOverlay.classList.add('hidden');
+
+      document.getElementById('osdNumber').textContent = channel.number;
+      document.getElementById('osdTitle').textContent = channel.name;
+      document.getElementById('osdCategory').textContent = channel.catLabel;
+      document.getElementById('osdSourceType').textContent = channel.isCustom ? 'رابط مخصص' : 'بث IPTV مباشر';
+
+      updateFavoriteButtonUI(channel.id);
+      renderChannelList();
+      renderOverlayChannelList();
+      showChannelOsd();
+
+      if (openOverlay) {
+        showOverlayChannelList();
+      } else if (state.overlayListOpen) {
+        resetOverlayAutoHideTimer();
+      }
+
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+
+      const url = channel.url;
+      if (window.Hls && Hls.isSupported() && url.includes('.m3u8')) {
+        hlsInstance = new Hls({ enableWorker: true });
+        hlsInstance.loadSource(url);
+        hlsInstance.attachMedia(videoPlayer);
+        hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+          videoPlayer.play().catch(() => {});
+        });
+        hlsInstance.on(Hls.Events.ERROR, (event, data) => {
+          if (data.fatal) {
+            playerErrorOverlay.classList.remove('hidden');
+          }
+        });
+      } else {
+        videoPlayer.src = url;
+        videoPlayer.play().catch(() => {});
+      }
+
+      if (showNotice) {
+        showToast(`CH ${channel.number} — ${channel.name}`, 'info');
+      }
+    }
+
+    function getFilteredChannels() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return state.channels.filter(ch => {
+        const matchesCat =
+          state.selectedCategory === 'all' ||
+          (state.selectedCategory === 'favorites' && state.favorites.includes(ch.id)) ||
+          ch.category === state.selectedCategory;
+        const matchesMovieSub =
+          state.selectedCategory !== 'movies' ||
+          state.selectedMovieSub === 'all' ||
+          ch.subCat === state.selectedMovieSub;
+        const matchesQuery =
+          !q ||
+          ch.name.toLowerCase().includes(q) ||
+          ch.catLabel.toLowerCase().includes(q) ||
+          ch.number.includes(q);
+        return matchesCat && matchesMovieSub && matchesQuery;
+      });
+    }
+
+    function renderMoviesSubFilters() {
+      if (state.selectedCategory !== 'movies') {
+        moviesSubFilters.classList.add('hidden');
+        return;
+      }
+      moviesSubFilters.classList.remove('hidden');
+      moviesSubFilters.innerHTML = '';
+      MOVIES_SUBFILTERS.forEach(sub => {
+        const isActive = state.selectedMovieSub === sub.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = sub.label;
+        btn.className = `px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition shrink-0 ${
+          isActive ? 'accent-bg text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+        }`;
+        btn.addEventListener('click', () => {
+          state.selectedMovieSub = sub.id;
+          renderMoviesSubFilters();
+          renderChannelList();
+          renderOverlayChannelList();
+        });
+        moviesSubFilters.appendChild(btn);
+      });
+    }
+
+    function renderCategories() {
+      categoryTabs.innerHTML = '';
+      CATEGORIES.forEach(cat => {
+        const isActive = state.selectedCategory === cat.id;
+        const favCount = cat.id === 'favorites' ? ` (${state.favorites.length})` : '';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-1.5 transition shrink-0 ${
+          isActive
+            ? 'accent-bg text-white shadow-md'
+            : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+        }`;
+        btn.innerHTML = `<span>${cat.icon}</span><span>${cat.label}${favCount}</span>`;
+        btn.addEventListener('click', () => {
+          state.selectedCategory = cat.id;
+          state.selectedMovieSub = 'all';
+          renderCategories();
+          renderMoviesSubFilters();
+          renderChannelList();
+          renderOverlayChannelList();
+        });
+        categoryTabs.appendChild(btn);
+      });
+      renderMoviesSubFilters();
+    }
+
+    function renderOverlayChannelList() {
+      const list = getFilteredChannels();
+      const catObj = CATEGORIES.find(c => c.id === state.selectedCategory);
+      document.getElementById('overlayListTitle').textContent = catObj ? `${catObj.label} (${list.length})` : `القنوات (${list.length})`;
+      overlayChannelList.innerHTML = '';
+
+      if (list.length === 0) {
+        overlayChannelList.innerHTML = `<div class="p-4 text-center text-slate-400 text-xs">لا توجد قنوات مطابقة</div>`;
+        return;
+      }
+
+      list.forEach(ch => {
+        const isActive = state.currentChannelId === ch.id;
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = `w-full text-right flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl transition ${
+          isActive ? 'channel-active text-white' : 'hover:bg-slate-800/70 text-slate-200'
+        }`;
+        row.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="font-mono text-[11px] font-extrabold px-1.5 py-0.5 rounded ${isActive ? 'accent-bg text-white' : 'bg-slate-800/90 text-slate-300'}">${ch.number}</span>
+            <span class="text-xs font-bold truncate">${ch.name}</span>
+          </div>
+          ${ch.verified ? '<span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="تعمل"></span>' : ''}
+        `;
+        row.addEventListener('click', () => {
+          if (state.currentChannelId === ch.id) {
+            hideOverlayChannelList();
+          } else {
+            playChannel(ch, true, true);
+          }
+        });
+        overlayChannelList.appendChild(row);
+      });
+    }
+
+    function renderChannelList() {
+      const list = getFilteredChannels();
+      const catObj = CATEGORIES.find(c => c.id === state.selectedCategory);
+      listHeading.textContent = catObj ? `قنوات: ${catObj.label}` : 'قائمة القنوات';
+      channelCountBadge.textContent = list.length;
+
+      channelList.innerHTML = '';
+      if (list.length === 0) {
+        channelList.innerHTML = `<div class="p-8 text-center text-slate-500 text-sm">لا توجد قنوات مطابقة في هذا القسم. يمكنك إضافة روابط M3U/MP4 من زر الإضافة بالأعلى.</div>`;
+        return;
+      }
+
+      list.forEach(ch => {
+        const isFav = state.favorites.includes(ch.id);
+        const isActive = state.currentChannelId === ch.id;
+
+        const row = document.createElement('div');
+        row.className = `flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl cursor-pointer transition ${
+          isActive ? 'channel-active' : 'hover:bg-slate-800/60'
+        }`;
+
+        const left = document.createElement('div');
+        left.className = 'flex items-center gap-3 min-w-0 flex-1';
+        left.innerHTML = `
+          <span class="font-mono text-xs font-extrabold px-2 py-1 rounded-lg ${isActive ? 'accent-bg text-white' : 'bg-slate-800 text-slate-400'}">${ch.number}</span>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-sm font-bold text-white truncate">${ch.name}</span>
+              ${ch.verified ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title="تعمل"></span>' : ''}
+            </div>
+            <div class="text-[11px] text-slate-400 truncate">${ch.catLabel}</div>
+          </div>
+        `;
+        left.addEventListener('click', () => {
+          playChannel(ch, true, true);
+        });
+
+        const favBtn = document.createElement('button');
+        favBtn.type = 'button';
+        favBtn.title = isFav ? 'إزالة من المفضلة' : 'إضافة للمفضلة';
+        favBtn.className = `p-1.5 rounded-lg hover:bg-slate-700/70 transition shrink-0 ${isFav ? 'text-amber-400' : 'text-slate-500'}`;
+        favBtn.innerHTML = `<i data-lucide="star" class="w-4 h-4 ${isFav ? 'fill-amber-400' : ''}"></i>`;
+        favBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleFavorite(ch.id);
+        });
+
+        row.appendChild(left);
+        row.appendChild(favBtn);
+        channelList.appendChild(row);
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderRemotePad() {
+      const grid = document.getElementById('remoteDigitsGrid');
+      grid.innerHTML = '';
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].forEach(digit => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = digit;
+        btn.className = 'py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-mono font-bold text-sm transition';
+        btn.addEventListener('click', () => handleChannelDigitInput(digit));
+        grid.appendChild(btn);
+      });
+    }
+
+    function renderThemeSwatches() {
+      const container = document.getElementById('themeColorSwatches');
+      container.innerHTML = '';
+      Object.entries(THEME_PRESETS).forEach(([key, preset]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = preset.label;
+        const isSelected = pendingThemeColor === key;
+        btn.className = `h-10 rounded-xl border-2 transition flex items-center justify-center ${isSelected ? 'border-white scale-105' : 'border-slate-700 opacity-80 hover:opacity-100'}`;
+        btn.style.backgroundColor = preset.accent;
+        btn.innerHTML = isSelected ? '<i data-lucide="check" class="w-4 h-4 text-white"></i>' : '';
+        btn.addEventListener('click', () => {
+          pendingThemeColor = key;
+          renderThemeSwatches();
+        });
+        container.appendChild(btn);
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function handleChannelDigitInput(digit) {
+      if (dialTimeoutId) clearTimeout(dialTimeoutId);
+      dialBuffer = (dialBuffer + digit).slice(-3);
+      document.getElementById('numericDialText').textContent = dialBuffer.padStart(3, '_');
+      document.getElementById('remotePadPreview').textContent = `CH ${dialBuffer}`;
+      document.getElementById('numericDialOsd').classList.remove('hidden');
+
+      dialTimeoutId = setTimeout(() => {
+        const targetNum = dialBuffer.padStart(3, '0');
+        const found = state.channels.find(c => c.number === targetNum || parseInt(c.number, 10) === parseInt(dialBuffer, 10));
+        document.getElementById('numericDialOsd').classList.add('hidden');
+        document.getElementById('remotePadPreview').textContent = '---';
+        dialBuffer = '';
+        if (found) {
+          playChannel(found, true, true);
+        } else {
+          showToast(`القناة رقم ${targetNum} غير موجودة`, 'error');
+        }
+      }, 1100);
+    }
+
+    function toggleFavorite(channelId) {
+      const idx = state.favorites.indexOf(channelId);
+      if (idx >= 0) {
+        state.favorites.splice(idx, 1);
+        showToast('تمت الإزالة من المفضلة', 'info');
+      } else {
+        state.favorites.push(channelId);
+        showToast('تمت الإضافة إلى المفضلة ⭐', 'success');
+      }
+      safeSetStorage('dr_favorites', state.favorites);
+      updateFavoriteButtonUI(state.currentChannelId);
+      renderCategories();
+      renderChannelList();
+      renderOverlayChannelList();
+    }
+
+    function updateFavoriteButtonUI(channelId) {
+      const isFav = state.favorites.includes(channelId);
+      const icon = document.getElementById('currentFavIcon');
+      const label = document.getElementById('currentFavLabel');
+      if (isFav) {
+        icon.classList.remove('text-slate-400');
+        icon.classList.add('text-amber-400', 'fill-amber-400');
+        label.textContent = 'في المفضلة';
+      } else {
+        icon.classList.add('text-slate-400');
+        icon.classList.remove('text-amber-400', 'fill-amber-400');
+        label.textContent = 'إضافة للمفضلة';
+      }
+    }
+
+    function switchRelativeChannel(step) {
+      const list = getFilteredChannels();
+      if (list.length === 0) return;
+      const currentIdx = list.findIndex(c => c.id === state.currentChannelId);
+      const nextIdx = currentIdx === -1 ? 0 : (currentIdx + step + list.length) % list.length;
+      playChannel(list[nextIdx], true, state.overlayListOpen);
+    }
+
+    // Activation Form
+    activationForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const entered = activationInput.value.trim();
+      authError.classList.add('hidden');
+
+      if (state.serviceStopped) {
+        authError.textContent = 'البث متوقف مؤقتاً من قبل الإدارة.';
+        authError.classList.remove('hidden');
+        return;
+      }
+
+      if (entered === state.activeCode) {
+        state.userSessionCode = entered;
+        safeSetStorage('dr_session_code', entered);
+        activationInput.value = '';
+        showToast('تم تفعيل Drama Batsh Receiver Pro بنجاح!', 'success');
+        syncScreenVisibility();
+      } else {
+        authError.textContent = 'كود التفعيل غير صحيح أو تم إيقافه.';
+        authError.classList.remove('hidden');
+      }
+    });
+
+    // Settings Modal
+    const settingsModal = document.getElementById('settingsModal');
+    document.getElementById('openSettingsBtn').addEventListener('click', () => {
+      document.getElementById('osdDurationSelect').value = String(state.osdDuration);
+      document.getElementById('overlayDurationSelect').value = String(state.overlayDuration);
+      document.getElementById('overlayOpacityRange').value = String(state.overlayOpacity);
+      document.getElementById('overlayOpacityValue').textContent = `${state.overlayOpacity}%`;
+      document.getElementById('displayModeSelect').value = state.displayMode;
+      document.getElementById('fontSizeSelect').value = String(state.fontSize);
+      document.getElementById('autoFetchIptvCheckbox').checked = state.autoFetchIptv;
+      pendingThemeColor = state.themeColor;
+      renderThemeSwatches();
+      settingsModal.classList.remove('hidden');
+    });
+    document.getElementById('closeSettingsModal').addEventListener('click', () => settingsModal.classList.add('hidden'));
+    document.getElementById('overlayOpacityRange').addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      document.getElementById('overlayOpacityValue').textContent = `${val}%`;
+      overlayChannelDrawer.style.backgroundColor = `rgba(2, 6, 23, ${val / 100})`;
+    });
+    document.getElementById('settingsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.osdDuration = parseInt(document.getElementById('osdDurationSelect').value, 10);
+      state.overlayDuration = parseInt(document.getElementById('overlayDurationSelect').value, 10);
+      state.overlayOpacity = parseInt(document.getElementById('overlayOpacityRange').value, 10);
+      state.displayMode = document.getElementById('displayModeSelect').value;
+      state.fontSize = parseInt(document.getElementById('fontSizeSelect').value, 10);
+      state.themeColor = pendingThemeColor;
+      state.autoFetchIptv = document.getElementById('autoFetchIptvCheckbox').checked;
+      safeSetStorage('dr_osd_duration', state.osdDuration);
+      safeSetStorage('dr_overlay_duration', state.overlayDuration);
+      safeSetStorage('dr_overlay_opacity', state.overlayOpacity);
+      safeSetStorage('dr_display_mode', state.displayMode);
+      safeSetStorage('dr_font_size', state.fontSize);
+      safeSetStorage('dr_theme_color', state.themeColor);
+      safeSetStorage('dr_auto_fetch_iptv', state.autoFetchIptv);
+      applyAppearanceSettings();
+      updateOsdSummaryText();
+      settingsModal.classList.add('hidden');
+      showChannelOsd();
+      if (state.overlayListOpen) resetOverlayAutoHideTimer();
+      showToast('تم حفظ الإعدادات بنجاح', 'success');
+    });
+
+    // Admin Modal Logic
+    const adminModal = document.getElementById('adminModal');
+    const adminPinForm = document.getElementById('adminPinForm');
+    const adminPinInput = document.getElementById('adminPinInput');
+    const adminPinError = document.getElementById('adminPinError');
+    const adminControls = document.getElementById('adminControls');
+
+    function openAdminModal() {
+      adminPinError.classList.add('hidden');
+      adminPinInput.value = '';
+      if (state.adminUnlocked) {
+        adminPinForm.classList.add('hidden');
+        adminControls.classList.remove('hidden');
+        refreshAdminUI();
+      } else {
+        adminPinForm.classList.remove('hidden');
+        adminControls.classList.add('hidden');
+      }
+      adminModal.classList.remove('hidden');
+    }
+
+    function refreshAdminUI() {
+      document.getElementById('adminCurrentCode').textContent = state.activeCode;
+      const statusBadge = document.getElementById('adminServiceStatus');
+      const stopText = document.getElementById('masterStopText');
+      if (state.serviceStopped) {
+        statusBadge.textContent = 'البث متوقف';
+        statusBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-red-500/20 text-red-400';
+        stopText.textContent = 'إعادة تشغيل البث للجميع';
+      } else {
+        statusBadge.textContent = 'البث يعمل';
+        statusBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400';
+        stopText.textContent = 'إيقاف البث عن الجميع مؤقتاً';
+      }
+    }
+
+    document.getElementById('openAdminFromAuth').addEventListener('click', openAdminModal);
+    document.getElementById('openAdminBtn').addEventListener('click', openAdminModal);
+    document.getElementById('closeAdminModal').addEventListener('click', () => adminModal.classList.add('hidden'));
+
+    adminPinForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (adminPinInput.value.trim() === state.adminPin) {
+        state.adminUnlocked = true;
+        adminPinForm.classList.add('hidden');
+        adminControls.classList.remove('hidden');
+        refreshAdminUI();
+      } else {
+        adminPinError.textContent = 'رقم الأدمن غير صحيح.';
+        adminPinError.classList.remove('hidden');
+      }
+    });
+
+    document.getElementById('changeCodeForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const newCode = document.getElementById('newCodeInput').value.trim();
+      if (!newCode) return;
+      state.activeCode = newCode;
+      state.userSessionCode = '';
+      state.serviceStopped = false;
+      safeSetStorage('dr_active_code', newCode);
+      safeSetStorage('dr_session_code', '');
+      safeSetStorage('dr_service_stopped', false);
+      document.getElementById('newCodeInput').value = '';
+      refreshAdminUI();
+      adminModal.classList.add('hidden');
+      showToast(`تم تغيير الكود إلى ${newCode} وإيقاف الجلسات السابقة`, 'success');
+      syncScreenVisibility();
+    });
+
+    document.getElementById('changeAdminPinForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const newPin = document.getElementById('newAdminPinInput').value.trim();
+      if (!newPin) return;
+      state.adminPin = newPin;
+      safeSetStorage('dr_admin_pin', newPin);
+      document.getElementById('newAdminPinInput').value = '';
+      showToast('تم تغيير باسورد لوحة الأدمن بنجاح', 'success');
+    });
+
+    document.getElementById('toggleMasterStopBtn').addEventListener('click', () => {
+      state.serviceStopped = !state.serviceStopped;
+      safeSetStorage('dr_service_stopped', state.serviceStopped);
+      refreshAdminUI();
+      showToast(state.serviceStopped ? 'تم إيقاف البث عن الجميع' : 'تمت إعادة تشغيل البث', state.serviceStopped ? 'error' : 'success');
+      syncScreenVisibility();
+    });
+
+    document.getElementById('resetDefaultCodeBtn').addEventListener('click', () => {
+      state.activeCode = DEFAULT_CODE;
+      state.serviceStopped = false;
+      state.userSessionCode = '';
+      safeSetStorage('dr_active_code', DEFAULT_CODE);
+      safeSetStorage('dr_session_code', '');
+      safeSetStorage('dr_service_stopped', false);
+      refreshAdminUI();
+      showToast(`تمت استعادة الكود الافتراضي (${DEFAULT_CODE})`, 'info');
+      syncScreenVisibility();
+    });
+
+    // Import & Add Channel Modal
+    const importModal = document.getElementById('importModal');
+    document.getElementById('openImportBtn').addEventListener('click', () => importModal.classList.remove('hidden'));
+    document.getElementById('closeImportModal').addEventListener('click', () => importModal.classList.add('hidden'));
+
+    document.getElementById('addChannelForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newChName').value.trim();
+      const category = document.getElementById('newChCategory').value;
+      const url = document.getElementById('newChUrl').value.trim();
+      const catLabel = CATEGORIES.find(c => c.id === category)?.label || 'عام';
+      const newCh = {
+        id: 'custom-' + Date.now(),
+        number: '000',
+        name,
+        category,
+        catLabel,
+        subCat: 'arabic',
+        url,
+        isCustom: true,
+        verified: true
+      };
+      state.channels.push(newCh);
+      state.channels = sortAndRenumberChannels(state.channels);
+      safeSetStorage('dr_channels_v4', state.channels);
+      e.target.reset();
+      importModal.classList.add('hidden');
+      playChannel(newCh, true, true);
+      showToast(`تمت إضافة قناة ${name}`, 'success');
+    });
+
+    document.getElementById('importM3uForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const raw = document.getElementById('m3uTextInput').value.trim();
+      if (!raw) return;
+      const lines = raw.split(/\r?\n/);
+      let added = 0;
+      let pendingName = '';
+      lines.forEach(line => {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('#EXTINF:')) {
+          const commaIdx = trimmed.indexOf(',');
+          pendingName = commaIdx !== -1 ? trimmed.slice(commaIdx + 1).trim() : 'قناة مستوردة';
+        } else if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+          state.channels.push({
+            id: 'm3u-' + Date.now() + '-' + added,
+            number: '000',
+            name: pendingName || 'قناة مستوردة',
+            category: 'movies',
+            catLabel: 'أفلام ومسلسلات',
+            subCat: 'arabic',
+            url: trimmed,
+            isCustom: true,
+            verified: true
+          });
+          pendingName = '';
+          added++;
+        }
+      });
+      if (added > 0) {
+        state.channels = sortAndRenumberChannels(state.channels);
+        safeSetStorage('dr_channels_v4', state.channels);
+        document.getElementById('m3uTextInput').value = '';
+        importModal.classList.add('hidden');
+        renderChannelList();
+        renderOverlayChannelList();
+        showToast(`تم استيراد وترتيب ${added} عنصر بنجاح`, 'success');
+      } else {
+        showToast('لم يتم العثور على روابط صالحة في نص M3U', 'error');
+      }
+    });
+
+    // Edit Stream URL Modal
+    const editStreamModal = document.getElementById('editStreamModal');
+    document.getElementById('editStreamBtn').addEventListener('click', () => {
+      const ch = state.channels.find(c => c.id === state.currentChannelId);
+      if (!ch) return;
+      document.getElementById('editChTitle').textContent = ch.name;
+      document.getElementById('editStreamUrlInput').value = ch.url;
+      editStreamModal.classList.remove('hidden');
+    });
+    document.getElementById('closeEditModal').addEventListener('click', () => editStreamModal.classList.add('hidden'));
+    document.getElementById('editStreamForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const newUrl = document.getElementById('editStreamUrlInput').value.trim();
+      const ch = state.channels.find(c => c.id === state.currentChannelId);
+      if (!ch || !newUrl) return;
+      ch.url = newUrl;
+      ch.isCustom = true;
+      ch.verified = true;
+      safeSetStorage('dr_channels_v4', state.channels);
+      editStreamModal.classList.add('hidden');
+      playChannel(ch, true, false);
+      showToast('تم تحديث رابط القناة', 'success');
+    });
+
+    // Controls & Shortcuts
+    searchInput.addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderChannelList();
+      renderOverlayChannelList();
+    });
+    document.getElementById('verifyStreamsBtn').addEventListener('click', () => verifyAllStreams(true));
+    document.getElementById('refreshIptvBtn').addEventListener('click', () => fetchRealIptvChannels(true));
+    document.getElementById('prevChannelBtn').addEventListener('click', () => switchRelativeChannel(-1));
+    document.getElementById('nextChannelBtn').addEventListener('click', () => switchRelativeChannel(1));
+    document.getElementById('okListBtn').addEventListener('click', toggleOverlayChannelList);
+    document.getElementById('playerOkIcon').addEventListener('click', toggleOverlayChannelList);
+    document.getElementById('closeOverlayListBtn').addEventListener('click', hideOverlayChannelList);
+    document.getElementById('showInfoBtn').addEventListener('click', showChannelOsd);
+    document.getElementById('toggleCurrentFavBtn').addEventListener('click', () => toggleFavorite(state.currentChannelId));
+    document.getElementById('toggleRemotePadBtn').addEventListener('click', () => {
+      document.getElementById('remotePadDrawer').classList.toggle('hidden');
+    });
+    document.getElementById('fullscreenBtn').addEventListener('click', toggleFullscreen);
+    document.getElementById('playerFullscreenIcon').addEventListener('click', toggleFullscreen);
+    document.getElementById('retryStreamBtn').addEventListener('click', () => {
+      const ch = state.channels.find(c => c.id === state.currentChannelId);
+      if (ch) playChannel(ch, true, false);
+    });
+    document.getElementById('nextOnErrBtn').addEventListener('click', () => switchRelativeChannel(1));
+    videoPlayer.addEventListener('click', (e) => {
+      if (!isAuthorized()) return;
+      // Ignore bottom native video control bar area
+      const rect = videoPlayer.getBoundingClientRect();
+      if (e.clientY - rect.top > rect.height - 48) return;
+      if (videoClickTimer) clearTimeout(videoClickTimer);
+      videoClickTimer = setTimeout(() => {
+        videoClickTimer = null;
+        toggleOverlayChannelList();
+      }, 240);
+    });
+
+    videoPlayer.addEventListener('touchend', (e) => {
+      if (!isAuthorized()) return;
+      const rect = videoPlayer.getBoundingClientRect();
+      const touch = e.changedTouches && e.changedTouches[0];
+      if (!touch || touch.clientY - rect.top > rect.height - 48) return;
+      const now = Date.now();
+      if (now - lastTouchTapTime < 280) {
+        e.preventDefault();
+        if (videoClickTimer) {
+          clearTimeout(videoClickTimer);
+          videoClickTimer = null;
+        }
+        lastTouchTapTime = 0;
+        toggleMinimizeApp();
+      } else {
+        lastTouchTapTime = now;
+      }
+    });
+
+    videoPlayer.addEventListener('dblclick', (e) => {
+      if (!isAuthorized()) return;
+      const rect = videoPlayer.getBoundingClientRect();
+      if (e.clientY - rect.top > rect.height - 48) return;
+      if (videoClickTimer) {
+        clearTimeout(videoClickTimer);
+        videoClickTimer = null;
+      }
+      toggleMinimizeApp();
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      state.userSessionCode = '';
+      safeSetStorage('dr_session_code', '');
+      showToast('تم قفل الرسيفر', 'info');
+      syncScreenVisibility();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (!isAuthorized()) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      if (e.key === 'Enter' && !['BUTTON', 'A'].includes(document.activeElement.tagName)) {
+        e.preventDefault();
+        toggleOverlayChannelList();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        switchRelativeChannel(1);
+      } else if (e.key === 'ArrowUp' || e.key === 'ChannelUp' || e.key === 'PageUp') {
+        e.preventDefault();
+        switchRelativeChannel(-1);
+      } else if (e.key === 'ChannelDown' || e.key === 'PageDown') {
+        e.preventDefault();
+        switchRelativeChannel(1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const idx = CATEGORIES.findIndex(c => c.id === state.selectedCategory);
+        if (idx !== -1) {
+          e.preventDefault();
+          const step = e.key === 'ArrowLeft' ? 1 : -1;
+          const next = (idx + step + CATEGORIES.length) % CATEGORIES.length;
+          state.selectedCategory = CATEGORIES[next].id;
+          state.selectedMovieSub = 'all';
+          renderCategories();
+          renderChannelList();
+          renderOverlayChannelList();
+        }
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        toggleFavorite(state.currentChannelId);
+      } else if (e.key.toLowerCase() === 'i') {
+        e.preventDefault();
+        showChannelOsd();
+      } else if (e.key === 'Escape' && playerContainer.classList.contains('pseudo-fullscreen')) {
+        playerContainer.classList.remove('pseudo-fullscreen');
+      } else if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        handleChannelDigitInput(e.key);
+      }
+    });
+
+    // Init
+    syncScreenVisibility();
+  </script>
+</body>
+</html>
